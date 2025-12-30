@@ -1,0 +1,26 @@
+- name: Deploy Cafe-App on Kubernetes
+  hosts: local
+  gather_facts: false
+
+  vars:
+    namespace: "{{ namespace | default('cafe') }}"
+    image: "{{ image }}"
+
+  tasks:
+    - name: Ensure namespace exists
+      kubernetes.core.k8s:
+        state: present
+        kubeconfig: "{{ lookup('env','KUBECONFIG') }}"
+        src: "../k8s/namespace.yaml"
+
+    - name: Apply Deployment (templated)
+      kubernetes.core.k8s:
+        state: present
+        kubeconfig: "{{ lookup('env','KUBECONFIG') }}"
+        definition: "{{ lookup('template', '../k8s/deployment.yaml.j2') | from_yaml }}"
+
+    - name: Apply Service
+      kubernetes.core.k8s:
+        state: present
+        kubeconfig: "{{ lookup('env','KUBECONFIG') }}"
+        src: "../k8s/service.yaml"

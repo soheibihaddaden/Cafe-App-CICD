@@ -1,0 +1,5 @@
+.git
+.gitignore
+ansible
+k8s
+README.md
