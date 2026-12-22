@@ -1,5 +1,9 @@
+# Tout ce qui ne fait pas partie du site : sinon ces fichiers seraient publiés par Apache.
 .git
 .gitignore
+.dockerignore
+Dockerfile
+Jenkinsfile
 ansible
 k8s
 README.md
