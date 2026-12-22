@@ -1,26 +1,54 @@
+# Variables attendues (--extra-vars) :
+#   image     : image Docker à déployer (obligatoire)
+#   namespace : namespace Kubernetes (facultatif, "cafe" par défaut)
 - name: Deploy Cafe-App on Kubernetes
   hosts: local
   gather_facts: false
 
   vars:
-    namespace: "{{ namespace | default('cafe') }}"
-    image: "{{ image }}"
+    app_namespace: "{{ namespace | default('cafe') }}"
+    kubeconfig_path: "{{ lookup('env', 'KUBECONFIG') | default('~/.kube/config', true) }}"
 
   tasks:
+    - name: Check that an image was given
+      ansible.builtin.assert:
+        that: image is defined and image | length > 0
+        fail_msg: "Préciser l'image : --extra-vars image=soheibihdd/cafe-app:<tag>"
+
     - name: Ensure namespace exists
       kubernetes.core.k8s:
         state: present
-        kubeconfig: "{{ lookup('env','KUBECONFIG') }}"
-        src: "../k8s/namespace.yaml"
+        kubeconfig: "{{ kubeconfig_path }}"
+        api_version: v1
+        kind: Namespace
+        name: "{{ app_namespace }}"
 
     - name: Apply Deployment (templated)
       kubernetes.core.k8s:
         state: present
-        kubeconfig: "{{ lookup('env','KUBECONFIG') }}"
+        kubeconfig: "{{ kubeconfig_path }}"
         definition: "{{ lookup('template', '../k8s/deployment.yaml.j2') | from_yaml }}"
 
     - name: Apply Service
       kubernetes.core.k8s:
         state: present
-        kubeconfig: "{{ lookup('env','KUBECONFIG') }}"
+        kubeconfig: "{{ kubeconfig_path }}"
+        namespace: "{{ app_namespace }}"
         src: "../k8s/service.yaml"
+
+    - name: Wait for the rollout to finish
+      kubernetes.core.k8s_info:
+        kubeconfig: "{{ kubeconfig_path }}"
+        api_version: apps/v1
+        kind: Deployment
+        name: cafe-app
+        namespace: "{{ app_namespace }}"
+      register: deployment
+      until: >-
+        deployment.resources | length > 0
+        and deployment.resources[0].status.observedGeneration | default(0) == deployment.resources[0].metadata.generation
+        and deployment.resources[0].status.updatedReplicas | default(0) == deployment.resources[0].spec.replicas
+        and deployment.resources[0].status.availableReplicas | default(0) == deployment.resources[0].spec.replicas
+        and deployment.resources[0].status.replicas | default(0) == deployment.resources[0].spec.replicas
+      retries: 30
+      delay: 4
